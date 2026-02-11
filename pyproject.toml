@@ -10,6 +10,7 @@ dependencies = [
     "PyGObject",
     "numpy",
     "pycairo",
+    "pynput",
 ]
 
 [project.scripts]
