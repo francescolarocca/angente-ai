@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environment
+.venv/
+venv/
+env/
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+
+# Local configuration
+.env
+.vscode/
+.idea/
+
+# Temporary files
+*.wav
+/tmp/
+var/
+*.log
+
+# Project specific
+scripts/setup_gpu.sh
