@@ -16,8 +16,11 @@ def _detect_device():
         if torch.cuda.is_available():
             logger.info("🎮 GPU detected: %s", torch.cuda.get_device_name(0))
             return "cuda", "float16"
-    except ImportError:
-        pass
+    except ImportError as e:
+        logger.warning("⚠️ GPU detection failed (ImportError): %s", e)
+    except Exception as e:
+        logger.warning("⚠️ GPU detection failed (Exception): %s", e)
+    
     logger.info("💻 Using CPU (install PyTorch with CUDA for GPU acceleration)")
     return "cpu", "int8"
 

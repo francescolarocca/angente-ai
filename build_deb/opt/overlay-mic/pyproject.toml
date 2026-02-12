@@ -1,0 +1,20 @@
+[project]
+name = "angente-ai"
+version = "0.1.0"
+description = "Linux desktop voice overlay agent - records voice, transcribes locally, types at cursor"
+requires-python = ">=3.10"
+dependencies = [
+    "smolagents",
+    "faster-whisper",
+    "sounddevice",
+    "PyGObject",
+    "numpy",
+    "pycairo",
+]
+
+[project.scripts]
+angente = "src.main:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

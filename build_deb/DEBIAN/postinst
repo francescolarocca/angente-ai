@@ -1,0 +1,9 @@
+#!/bin/bash
+set -e
+
+# Fix permissions for /opt/overlay-mic
+chmod -R 755 /opt/overlay-mic
+chown -R root:root /opt/overlay-mic
+
+echo "✅ Overlay Mic installed to /opt/overlay-mic"
+echo "👉 Run 'overlay-mic' to start setup!"

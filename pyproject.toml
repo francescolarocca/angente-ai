@@ -8,8 +8,9 @@ dependencies = [
     "faster-whisper",
     "sounddevice",
     "PyGObject",
-    "numpy",
     "pycairo",
+    "pynput",
+    "requests",
 ]
 
 [project.scripts]

@@ -14,6 +14,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango
 
+from .config import get_config, MODES
+
 logger = logging.getLogger(__name__)
 
 # Overlay dimensions
@@ -30,6 +32,9 @@ COLOR_TEXT = (1.0, 1.0, 1.0, 1.0)           # White
 
 # Minimum recording duration to prevent accidental stop
 MIN_RECORD_DURATION = 0.5
+
+# Drag threshold - minimum pixels to move before considering it a drag
+DRAG_THRESHOLD = 5
 
 
 class OverlayWindow(Gtk.Window):
@@ -61,6 +66,14 @@ class OverlayWindow(Gtk.Window):
         self._drag_offset_x = 0
         self._drag_offset_y = 0
         self._start_record_time = 0
+        
+        # Click vs drag detection
+        self._click_start_x = 0
+        self._click_start_y = 0
+        self._is_potential_drag = False
+        
+        # Config and mode
+        self._config = get_config()
 
         self._setup_window()
         self._setup_drawing()
@@ -281,50 +294,104 @@ class OverlayWindow(Gtk.Window):
         ty = WINDOW_PADDING + BUTTON_SIZE + 16
         cr.move_to(tx, ty)
         cr.show_text(text)
+        
+        # Draw mode indicator
+        mode_text = self._config.current_mode[0].upper()  # First letter (S, E, C, P, R)
+        cr.set_font_size(9)
+        cr.set_source_rgba(0.7, 0.7, 0.7, 0.8)
+        extents = cr.text_extents(mode_text)
+        mode_x = WINDOW_PADDING + BUTTON_SIZE - extents.width - 4
+        mode_y = WINDOW_PADDING + 12
+        cr.move_to(mode_x, mode_y)
+        cr.show_text(mode_text)
 
     # ── Events ───────────────────────────────────────────────────────────
 
     def _on_button_press(self, widget, event):
         """Handle mouse button press."""
-        if event.button == 1:  # Left click - always for recording
-            # Button click logic
+        if event.button == 1:  # Left click - recording or dragging
+            # Don't allow interaction while processing
             if self._state == self.STATE_PROCESSING:
                 return True
             
-            if self._state == self.STATE_IDLE:
-                self.set_state(self.STATE_RECORDING)
-                self._on_record_toggle(True)
-            elif self._state == self.STATE_RECORDING:
-                # Check for minimum duration
-                if time.time() - self._start_record_time < MIN_RECORD_DURATION:
-                    logger.warning("Ignoring stop click: recording is too short (< 0.5s)")
-                    return True
-                
-                self.set_state(self.STATE_PROCESSING)
-                self._on_record_toggle(False)
+            # Record click start position for drag detection
+            self._click_start_x = event.x
+            self._click_start_y = event.y
+            self._is_potential_drag = True
+            self._dragging = False
+            
             return True
-        elif event.button == 3:  # Right click - for dragging
-            self._dragging = True
-            self._drag_offset_x = event.x
-            self._drag_offset_y = event.y
+            
+        elif event.button == 3:  # Right click - mode menu
+            self._show_mode_menu(event)
             return True
+            
         return False
 
     def _on_button_release(self, widget, event):
         """Handle mouse button release."""
-        if event.button == 3:  # Right click release
+        if event.button == 1:  # Left click release
+            # If we didn't drag, treat it as a click for recording
+            if self._is_potential_drag and not self._dragging:
+                # This was a click, not a drag - toggle recording
+                if self._state == self.STATE_IDLE:
+                    self.set_state(self.STATE_RECORDING)
+                    self._on_record_toggle(True)
+                elif self._state == self.STATE_RECORDING:
+                    # Check for minimum duration
+                    if time.time() - self._start_record_time < MIN_RECORD_DURATION:
+                        logger.warning("Ignoring stop click: recording is too short (< 0.5s)")
+                    else:
+                        self.set_state(self.STATE_PROCESSING)
+                        self._on_record_toggle(False)
+            
+            # Reset drag state
             self._dragging = False
+            self._is_potential_drag = False
             return True
         return False
 
     def _on_motion(self, widget, event):
         """Handle mouse motion for dragging."""
+        if self._is_potential_drag:
+            # Calculate distance moved from click start position
+            dx = event.x - self._click_start_x
+            dy = event.y - self._click_start_y
+            distance = (dx**2 + dy**2)**0.5
+            
+            # If moved beyond threshold, start dragging
+            if distance > DRAG_THRESHOLD:
+                self._dragging = True
+                self._is_potential_drag = False
+                self._drag_offset_x = self._click_start_x
+                self._drag_offset_y = self._click_start_y
+        
         if self._dragging:
-            # We need absolute coordinates from Gdk to move the window correctly
+            # Move the window to follow the mouse
             self.move(int(event.x_root - self._drag_offset_x), 
                       int(event.y_root - self._drag_offset_y))
             return True
         return False
+
+    def _show_mode_menu(self, event):
+        """Show mode selection menu on right-click."""
+        menu = Gtk.Menu()
+        
+        current_mode = self._config.current_mode
+        
+        for mode_key, mode_desc in MODES.items():
+            item = Gtk.MenuItem(label=f"{'✓ ' if mode_key == current_mode else '  '}{mode_key}: {mode_desc}")
+            item.connect("activate", self._on_mode_selected, mode_key)
+            menu.append(item)
+        
+        menu.show_all()
+        menu.popup(None, None, None, None, event.button, event.time)
+    
+    def _on_mode_selected(self, widget, mode_key):
+        """Handle mode selection from menu."""
+        logger.info(f"Switching to mode: {mode_key}")
+        self._config.current_mode = mode_key
+        self.queue_draw()  # Redraw to update mode indicator
 
     def _on_enter(self, widget, event):
         self._hover = True

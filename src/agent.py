@@ -12,6 +12,8 @@ from smolagents import CodeAgent, tool
 from src.recorder import AudioRecorder
 from src.transcriber import Transcriber
 from src.typer import type_at_cursor
+from src.formatter import TextFormatter
+from src.config import get_config
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 _recorder = AudioRecorder()
 _transcriber = Transcriber()
+_formatter = TextFormatter()
+_config = get_config()
 
 
 def preload_model():
@@ -120,7 +124,14 @@ def run_pipeline(on_complete=None):
             except OSError:
                 pass
 
-            # Step 4: Type at cursor
+            # Step 4: Format text (LLM post-processing)
+            if text and _config.current_mode != "raw":
+                formatted_text = _formatter.format(text, mode=_config.current_mode)
+                if formatted_text and formatted_text != text:
+                    logger.info("Pipeline: formatted (%s mode)", _config.current_mode)
+                    text = formatted_text
+
+            # Step 5: Type at cursor
             if text:
                 type_at_cursor(text)
             else:
